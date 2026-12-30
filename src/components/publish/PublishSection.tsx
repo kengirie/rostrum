@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import type { usePdfPages } from '@/hooks/usePdfPages';
+import { useDeckSiteStatus } from '@/hooks/useDeckSiteStatus';
 import { usePublishDeck, type PublishResult } from '@/hooks/usePublishDeck';
 import { asciiSlug, isValidDeckId, randomDeckId } from '@/lib/deckId';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ function PublishSuccess({
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const siteStatus = useDeckSiteStatus(result.gatewayUrl, result.deckEventId);
 
   const copyLink = async (value: string) => {
     await navigator.clipboard.writeText(value);
@@ -59,12 +61,28 @@ function PublishSuccess({
               {copied ? t('publish.copied') : t('publish.copyLink')}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">{t('publish.gatewayDelay')}</p>
+          <p
+            role="status"
+            className={cn(
+              'text-xs',
+              siteStatus === 'unreachable' ? 'text-destructive' : 'text-muted-foreground',
+            )}
+          >
+            {siteStatus === 'live' && t('publish.gatewayLive')}
+            {siteStatus === 'checking' && t('publish.gatewayDelay')}
+            {siteStatus === 'unreachable' && t('publish.gatewayUnreachable')}
+          </p>
         </div>
       ) : (
         result.mirrorError && (
           <p className="max-w-md text-xs text-destructive">{t('publish.mirrorWarning')}</p>
         )
+      )}
+
+      {result.failedRelays.length > 0 && (
+        <p className="max-w-md break-words text-xs text-muted-foreground">
+          {t('publish.relayWarning', { relays: result.failedRelays.join(', ') })}
+        </p>
       )}
 
       <div className="flex flex-col items-center gap-3 sm:flex-row">

@@ -1,12 +1,11 @@
 import { useNostr } from "@nostrify/react";
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 
+import { signAppEvent, type EventTemplate } from "@/lib/signAppEvent";
+
 import { useCurrentUser } from "./useCurrentUser";
 
 import type { NostrEvent } from "@nostrify/nostrify";
-
-type EventTemplate = Pick<NostrEvent, 'kind' | 'content'> &
-  Partial<Pick<NostrEvent, 'tags' | 'created_at'>>;
 
 export function useNostrPublish(): UseMutationResult<
   NostrEvent,
@@ -19,21 +18,7 @@ export function useNostrPublish(): UseMutationResult<
   return useMutation({
     mutationFn: async (t: EventTemplate) => {
       if (user) {
-        const tags = t.tags ?? [];
-
-        // Tag events with the app name ("via rostrum") rather than the
-        // deploy host, so likes/comments read the same on GitHub Pages or nsite.
-        if (location.protocol === "https:" && !tags.some(([name]) => name === "client")) {
-          tags.push(["client", "rostrum"]);
-        }
-
-        const event = await user.signer.signEvent({
-          kind: t.kind,
-          content: t.content ?? "",
-          tags,
-          created_at: t.created_at ?? Math.floor(Date.now() / 1000),
-        });
-
+        const event = await signAppEvent(user.signer, t);
         await nostr.event(event, { signal: AbortSignal.timeout(5000) });
         return event;
       } else {
