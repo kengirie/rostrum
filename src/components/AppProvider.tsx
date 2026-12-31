@@ -60,7 +60,9 @@ export function AppProvider(props: AppProviderProps) {
     setConfig(updater);
   };
 
-  const config = { ...defaultConfig, ...rawConfig };
+  // The relay set is fixed by the app. Builds that synced NIP-65 persisted a
+  // personal list here, which must not keep overriding the default.
+  const config = { ...defaultConfig, ...rawConfig, relayMetadata: defaultConfig.relayMetadata };
 
   const appContextValue: AppContextType = {
     config,

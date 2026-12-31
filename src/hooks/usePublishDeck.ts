@@ -7,19 +7,31 @@ import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { ensureAppAssets, fetchSiteAssets } from '@/lib/appMirror';
 import { uploadToServers, type BlossomServerResult } from '@/lib/blossomMulti';
 import { DECK_KIND, buildDeckEvent, parseHashtagInput } from '@/lib/deckEvent';
-import { buildNamedSiteManifest, buildServerList, type SitePath } from '@/lib/nsite';
+import { BLOSSOM_SERVER_LIST_KIND, buildNamedSiteManifest, buildServerList, type SitePath } from '@/lib/nsite';
 import type { RenderedDeck } from '@/lib/pdfRender';
+import {
+  assertAccepted,
+  fetchAuthorWriteRelays,
+  fetchLatestReplaceable,
+  publishToRelays,
+  readRelayUrls,
+  writeRelayUrls,
+} from '@/lib/relayPublish';
+import { signAppEvent, type EventTemplate } from '@/lib/signAppEvent';
 import { LOOKUP_RELAYS, deckGatewayUrl } from '@/lib/siteConfig';
 import { renderDeckAppHtml, renderEmbedHtml } from '@/lib/staticViewer';
 import { useAppContext } from './useAppContext';
 import { useCurrentUser } from './useCurrentUser';
-import { useNostrPublish } from './useNostrPublish';
 
 export interface PublishResult {
   naddr: string;
   identifier: string;
   pubkey: string;
   npub: string;
+  /** Id of the published deck event, baked into the share page */
+  deckEventId: string;
+  /** Relays that did not accept every event (each event still landed elsewhere) */
+  failedRelays: string[];
   /** Share URL on the nsite gateway; absent when the mirror step failed */
   gatewayUrl?: string;
   /** Human-readable warning when the static mirror could not be published */
@@ -57,7 +69,6 @@ export function usePublishDeck() {
   const { user } = useCurrentUser();
   const { config } = useAppContext();
   const { t } = useTranslation();
-  const { mutateAsync: publishEvent } = useNostrPublish();
   const [state, setState] = useState<PublishState>(IDLE);
 
   const reset = useCallback(() => setState(IDLE), []);
@@ -86,6 +97,10 @@ export function usePublishDeck() {
           failedServers: Array.from(failed),
         }));
       };
+
+      const readRelays = readRelayUrls(config.relayMetadata);
+      const appRelays = writeRelayUrls(config.relayMetadata);
+      const failedRelays = new Set<string>();
 
       try {
         const pdfUpload = await uploadToServers({
@@ -151,7 +166,26 @@ export function usePublishDeck() {
           hashtags: parseHashtagInput(meta.hashtags),
           publishedAt,
         });
-        const deckEvent = await publishEvent(template);
+        const authorRelays = await fetchAuthorWriteRelays(nostr, user.pubkey, readRelays);
+        const targets = [...new Set([...appRelays, ...authorRelays])];
+
+        /** Sign and send; fails unless one of `mustReach` accepted the event. */
+        const publishEvent = async (t: EventTemplate, mustReach: string[], extraRelays: string[] = []) => {
+          const event = await signAppEvent(user.signer, t);
+          const results = await publishToRelays(nostr, event, [...targets, ...extraRelays]);
+          for (const { url, ok, error } of results) {
+            // Lookup relays are an optimization only — not worth a warning
+            if (ok || !targets.includes(url)) continue;
+            failedRelays.add(url);
+            console.warn(`Relay ${url} did not accept kind ${event.kind}:`, error);
+          }
+          assertAccepted(results, mustReach);
+          return event;
+        };
+
+        // Viewers only read from the read relays, so landing on a write-only
+        // relay alone would report success for a deck nobody can open.
+        const deckEvent = await publishEvent(template, readRelays);
 
         const npub = nip19.npubEncode(user.pubkey);
         const result: PublishResult = {
@@ -163,6 +197,8 @@ export function usePublishDeck() {
           identifier: meta.slug,
           pubkey: user.pubkey,
           npub,
+          deckEventId: deckEvent.id,
+          failedRelays: [],
         };
 
         // Unified deck site (方針A): the deck becomes its own NIP-5A named site
@@ -237,7 +273,7 @@ export function usePublishDeck() {
             ...siteAssets.assets.map((asset) => ({ path: asset.path, sha256: asset.sha256 })),
           ];
 
-          const manifest = await publishEvent(
+          await publishEvent(
             await buildNamedSiteManifest({
               identifier: meta.slug,
               paths: deckPaths,
@@ -245,26 +281,21 @@ export function usePublishDeck() {
               title: meta.title,
               description: meta.summary || undefined,
             }),
+            targets,
+            LOOKUP_RELAYS,
           );
 
           // Gateways discover the user's Blossom servers via kind 10063;
-          // publish one if the user has none yet.
-          let serverList = null;
-          if (config.blossomServerMetadata.updatedAt === 0) {
-            serverList = await publishEvent(buildServerList(servers));
-          }
-
-          // Best-effort copies to the gateway ecosystem's lookup relays
-          for (const event of [manifest, serverList]) {
-            if (!event) continue;
-            try {
-              await nostr.event(event, {
-                relays: LOOKUP_RELAYS,
-                signal: AbortSignal.timeout(5000),
-              });
-            } catch {
-              // Lookup relays are an optimization only
-            }
+          // publish one if the user has none yet. Their own relays are checked
+          // too, so a list the app never synced isn't replaced there.
+          if (
+            config.blossomServerMetadata.updatedAt === 0 &&
+            !(await fetchLatestReplaceable(nostr, BLOSSOM_SERVER_LIST_KIND, user.pubkey, [
+              ...targets,
+              ...LOOKUP_RELAYS,
+            ]))
+          ) {
+            await publishEvent(buildServerList(servers), targets, LOOKUP_RELAYS);
           }
 
           result.gatewayUrl = gatewayUrl;
@@ -274,6 +305,7 @@ export function usePublishDeck() {
           console.error('Deck site mirror failed:', err);
         }
 
+        result.failedRelays = [...failedRelays];
         setState((prev) => ({ ...prev, step: 'done', result }));
       } catch (err) {
         setState((prev) => ({
@@ -287,8 +319,8 @@ export function usePublishDeck() {
       user,
       config.blossomServerMetadata,
       config.useAppBlossomServers,
+      config.relayMetadata,
       nostr,
-      publishEvent,
       t,
     ],
   );

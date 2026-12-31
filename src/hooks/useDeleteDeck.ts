@@ -7,10 +7,17 @@ import { deleteFromServers } from '@/lib/blossomMulti';
 import { buildDeckDeleteRequest, deletableHashes } from '@/lib/deckDelete';
 import { DECK_KIND, type Deck } from '@/lib/deckEvent';
 import { NAMED_SITE_KIND } from '@/lib/nsite';
+import {
+  assertAccepted,
+  fetchAuthorWriteRelays,
+  publishToRelays,
+  readRelayUrls,
+  writeRelayUrls,
+} from '@/lib/relayPublish';
+import { signAppEvent } from '@/lib/signAppEvent';
 import { LOOKUP_RELAYS } from '@/lib/siteConfig';
 import { useAppContext } from './useAppContext';
 import { useCurrentUser } from './useCurrentUser';
-import { useNostrPublish } from './useNostrPublish';
 
 interface DeleteState {
   step: 'idle' | 'collecting' | 'requesting' | 'purging' | 'done' | 'error';
@@ -39,7 +46,6 @@ export function useDeleteDeck() {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const { config } = useAppContext();
-  const { mutateAsync: publishEvent } = useNostrPublish();
   const queryClient = useQueryClient();
   const [state, setState] = useState<DeleteState>(IDLE);
 
@@ -83,7 +89,10 @@ export function useDeleteDeck() {
         // The deletion request is the source of truth: once relays accept it,
         // the deck is gone from the app and the gateway stops resolving.
         setState((prev) => ({ ...prev, step: 'requesting', totalBlobs: hashes.length }));
-        const deleteRequest = await publishEvent(
+        const readRelays = readRelayUrls(config.relayMetadata);
+        const authorRelays = await fetchAuthorWriteRelays(nostr, user.pubkey, readRelays);
+        const deleteRequest = await signAppEvent(
+          user.signer,
           buildDeckDeleteRequest({
             pubkey: user.pubkey,
             identifier: deck.identifier,
@@ -91,16 +100,15 @@ export function useDeleteDeck() {
           }),
         );
 
-        // The manifest copy lives on the gateway's lookup relays too — the
-        // deletion request must reach them or the share page stays resolvable.
-        try {
-          await nostr.event(deleteRequest, {
-            relays: LOOKUP_RELAYS,
-            signal: AbortSignal.timeout(5000),
-          });
-        } catch {
-          // Lookup relays are best-effort, same as at publish time
-        }
+        // The request must reach every relay publishing wrote to, or the share
+        // page stays resolvable there. The app's read relays are the hard
+        // requirement; the rest are best-effort, same as at publish time.
+        const results = await publishToRelays(nostr, deleteRequest, [
+          ...writeRelayUrls(config.relayMetadata),
+          ...authorRelays,
+          ...LOOKUP_RELAYS,
+        ]);
+        assertAccepted(results, readRelays);
 
         setState((prev) => ({ ...prev, step: 'purging' }));
         const servers = getEffectiveBlossomServers(
@@ -130,7 +138,7 @@ export function useDeleteDeck() {
         return { ok: false, failedBlobs: 0 };
       }
     },
-    [user, nostr, config.blossomServerMetadata, config.useAppBlossomServers, publishEvent, queryClient],
+    [user, nostr, config.blossomServerMetadata, config.useAppBlossomServers, config.relayMetadata, queryClient],
   );
 
   return { ...state, deleteDeck, reset };

@@ -5,6 +5,7 @@ import { NostrContext } from '@nostrify/react';
 import { NUser, useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppContext } from '@/hooks/useAppContext';
+import { routeFilters } from '@/lib/appRelays';
 
 interface NostrProviderProps {
   children: React.ReactNode;
@@ -67,18 +68,11 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
       });
     },
     reqRouter(filters: NostrFilter[]) {
-      const routes = new Map<string, NostrFilter[]>();
-
-      // Route to all read relays
       const readRelays = relayMetadataRef.current.relays
         .filter(r => r.read)
         .map(r => r.url);
 
-      for (const url of readRelays) {
-        routes.set(url, filters);
-      }
-
-      return routes;
+      return routeFilters(filters, readRelays);
     },
     eventRouter(_event: NostrEvent) {
       // Get write relays from metadata
