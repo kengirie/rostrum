@@ -50,7 +50,9 @@ jobs:
           fallback: "/index.html"
           relays: |
             wss://relay.primal.net
+            wss://relay.damus.io
             wss://nos.lol
-            wss://nostr.mom
+            wss://relay.ditto.pub
+            wss://relay.dreamith.to
           servers: |
             https://blossoml3001.site
