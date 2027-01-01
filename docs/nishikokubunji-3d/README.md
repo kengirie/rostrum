@@ -139,10 +139,25 @@ OSM ─────┘                    現地写真 ←── 見比べて修
 |---|---|
 | PLATEAU・東京都・国土地理院・OSM | 画面内に出典欄を設け、加工したことも書く |
 | OSM | 加工したデータを配布すると同じ条件での公開が必要になり得るため、他のデータと混ぜず別ファイルで管理 |
-| Googleマップ、ストリートビュー | **制作の素材に使わない**。規約が、コンテンツをなぞることや3Dモデルの作成を禁じている |
+| Googleマップ、ストリートビュー | **画面で見て確認するのは可、制作の素材（画像の保存、なぞり、テクスチャ、自動解析）には使わない**。詳細は6.1 |
 | 駅構内の撮影 | 報道によると、列車や設備の撮影は一律禁止ではない。JR東日本の公式ページは自動取得が拒否され未確認。**撮影前に公式の案内を確認** |
 | 人の顔、車のナンバー | 写真を素材に使う前に消す |
 | 駅名標、企業ロゴ、店の看板 | 公開範囲によって判断が変わる。公開・商用の場合は権利者への確認を推奨 |
+
+### 6.1 Googleの地図類と個人利用
+
+規約に「個人利用なら何でも可」という例外はありません。ただし、禁止の範囲はサービスごとに違います。
+
+| 対象 | 規約・ガイドラインの内容 |
+|---|---|
+| Googleマップ（一般利用者向け規約） | コンテンツのコピーは禁止。ただし、ガイドラインや著作権法で認められる場合は除く |
+| ストリートビュー | 画像からのデジタイズ（図形データ化）やなぞり、アプリでの解析・情報抽出、画像のダウンロード、つなぎ合わせを禁止。「学術、非営利、商用のすべてのプロジェクト」が対象と明記 |
+| Google Earth | 出力から3Dモデルを再構築することを禁止 |
+
+- **自分だけで見る場合**: 日本の著作権法第30条は、個人や家庭内で使うための複製を認めています。ただし、規約違反になるかどうかは著作権とは別の問題で、グレーな部分が残ります。
+- **一般公開する場合**: 私的使用には当たらないため、上の根拠は使えません。この計画は一般公開を前提にしているので、素材には使いません。
+
+これは規約の原文を読んだ整理であり、法的な助言ではありません。
 
 ## 7. 進め方（案）
 
@@ -201,6 +216,8 @@ OSM ─────┘                    現地写真 ←── 見比べて修
 - [OpenStreetMap](https://www.openstreetmap.org/#map=18/35.69978/139.46572) / [OSM 出典表記ガイドライン](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines)
 - [西国分寺駅（Wikipedia）](https://ja.wikipedia.org/wiki/%E8%A5%BF%E5%9B%BD%E5%88%86%E5%AF%BA%E9%A7%85)
 - [Google Map Tiles API ポリシー](https://developers.google.com/maps/documentation/tile/policies)
+- [Google マップ エンドユーザー向けの追加利用規約](https://www.google.com/intl/ja/help/terms_maps/) / [Google Geo guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/)
+- [著作権法（e-Gov法令検索）](https://laws.e-gov.go.jp/law/345AC0000000048)
 - [PLATEAU SDK for Unity](https://github.com/Project-PLATEAU/PLATEAU-SDK-for-Unity)
 - [駅構内の撮影に関する報道（J-CAST）](https://www.j-cast.com/2026/10/30518841.html)
 - [ドンク nonowa西国分寺店（食べログ）](https://tabelog.com/tokyo/A1325/A132502/13146803/)
